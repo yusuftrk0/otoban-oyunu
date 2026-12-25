@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0f172a">
+
+    <!-- WhatsApp & Sosyal Medya Önizleme (Open Graph) Etiketleri -->
+    <meta property="og:title" content="Otoban Sürüşü - Mobil">
+    <meta property="og:description" content="Otoban Sürüşü - Telefondan hemen oyna! Trafiği solla, drift at, yakın geçiş kombosu yap ve rekor kır.">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="tr_TR">
+    <meta name="description" content="Otoban Sürüşü - Telefondan hemen oyna!">
+
+    <title>Otoban Sürüşü - Mobil</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #0b0f19;
+            color: #f8fafc;
+            touch-action: none;
+            overscroll-behavior: none;
+            position: fixed;
+            inset: 0;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* Güvenli alan (çentik / alt bar) boşlukları */
+        .safe-top {
+            padding-top: max(12px, env(safe-area-inset-top));
+        }
+        .safe-bottom {
+            padding-bottom: max(18px, env(safe-area-inset-bottom));
+        }
+        .safe-left {
+            padding-left: max(14px, env(safe-area-inset-left));
+        }
+        .safe-right {
+            padding-right: max(14px, env(safe-area-inset-right));
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        }
+
+        .ctrl-btn {
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+            transition: transform 0.06s ease, background-color 0.08s ease, border-color 0.08s ease;
+            touch-action: none;
+        }
+        .ctrl-btn.active {
+            transform: scale(0.92);
+            background: rgba(56, 189, 248, 0.48);
+            border-color: rgba(125, 211, 252, 0.95);
+        }
+        .ctrl-btn-gas.active {
+            background: rgba(16, 185, 129, 0.5);
+            border-color: rgba(110, 231, 183, 0.95);
+        }
+        .ctrl-btn-brake.active {
+            background: rgba(244, 63, 94, 0.5);
+            border-color: rgba(253, 164, 175, 0.95);
+        }
+        .ctrl-btn-drift.active {
+            background: rgba(245, 158, 11, 0.52);
+            border-color: rgba(252, 211, 77, 0.95);
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(14, 165, 233, 0.45); }
+            50% { box-shadow: 0 0 34px rgba(14, 165, 233, 0.85); }
+        }
+        .btn-glow {
+            animation: pulse-glow 2.4s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Ana Oyun Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Üst Bilgi Barı (HUD) -->
+    <div id="hud" class="hidden pointer-events-none fixed top-0 left-0 right-0 z-20 safe-top safe-left safe-right px-3 flex items-start justify-between gap-2">
+        <!-- Sol: Skor ve Rekor -->
+        <div class="glass-panel rounded-2xl px-3.5 py-2 flex flex-col gap-0.5 min-w-[116px]">
+            <div class="flex items-baseline justify-between gap-2.5">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Skor</span>
+                <span id="scoreVal" class="text-lg sm:text-2xl font-black tabular-nums text-white leading-none">0</span>
+            </div>
+            <div class="flex items-baseline justify-between gap-2.5">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-400/90">Rekor</span>
+                <span id="highScoreVal" class="text-xs font-bold tabular-nums text-amber-300 leading-none">0</span>
+            </div>
+        </div>
+
+        <!-- Orta: Hız Göstergesi & Kombo -->
+        <div class="flex flex-col items-center gap-1">
+            <div class="glass-panel rounded-2xl px-3.5 py-1.5 flex items-baseline gap-1.5">
+                <span id="speedVal" class="text-2xl sm:text-3xl font-black tabular-nums text-sky-400 leading-none">0</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">km/s</span>
+            </div>
+            <div id="comboBadge" class="hidden px-2.5 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/50 text-sky-200 text-[10px] font-extrabold tracking-wide">
+                x2 KOMBO
+            </div>
+        </div>
+
+        <!-- Sağ: Tema (Gece/Gündüz) ve Duraklat -->
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+            <button id="themeToggleBtn" aria-label="Gece / Gündüz Modu" class="glass-panel active:scale-90 transition rounded-xl p-2.5 text-amber-300 flex items-center justify-center">
+                <svg id="iconSun" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="4"></circle>
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                </svg>
+                <svg id="iconMoon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+            </button>
+            <button id="pauseBtn" aria-label="Duraklat" class="glass-panel active:scale-90 transition rounded-xl p-2.5 text-slate-100 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" d="M8 5v14M16 5v14"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Dokunmatik Kontroller (Başparmak Dostu, Çoklu Dokunma / Multi-Touch) -->
+    <div id="touchControls" class="hidden fixed bottom-0 left-0 right-0 z-20 safe-bottom safe-left safe-right px-3 flex items-end justify-between pointer-events-none">
+        <!-- Sol Alt: Sol ve Sağ Direksiyon -->
+        <div class="flex items-center gap-3 pointer-events-auto">
+            <button data-ctrl="left" class="ctrl-btn w-16 h-16 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-white" aria-label="Sol">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                <span class="text-[9px] font-bold uppercase tracking-wider -mt-1 text-slate-200">Sol</span>
+            </button>
+            <button data-ctrl="right" class="ctrl-btn w-16 h-16 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-white" aria-label="Sağ">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                <span class="text-[9px] font-bold uppercase tracking-wider -mt-1 text-slate-200">Sağ</span>
+            </button>
+        </div>
+
+        <!-- Sağ Alt: Drift, Fren, Gaz -->
+        <div class="flex items-end gap-2.5 pointer-events-auto">
+            <button data-ctrl="drift" class="ctrl-btn ctrl-btn-drift px-3 h-14 rounded-2xl flex flex-col items-center justify-center text-amber-300" aria-label="El Freni / Drift">
+                <span class="text-xs font-black uppercase tracking-wider">Drift</span>
+                <span class="text-[8px] font-semibold uppercase text-amber-200/80">El Freni</span>
+            </button>
+            <button data-ctrl="down" class="ctrl-btn ctrl-btn-brake w-15 h-16 sm:w-16 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-rose-300 px-3" aria-label="Fren">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                <span class="text-[9px] font-bold uppercase tracking-wider">Fren</span>
+            </button>
+            <button data-ctrl="up" class="ctrl-btn ctrl-btn-gas w-16 h-20 sm:w-18 sm:h-24 rounded-2xl flex flex-col items-center justify-center text-emerald-300" aria-label="Gaz">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+                <span class="text-[10px] font-black uppercase tracking-wider">Gaz</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Başlangıç Ekranı -->
+    <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center flex flex-col items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/30">
+                <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 17h14M6 17l1.5-6h9L18 17M8.5 11l1.5-4h4l1.5 4M7 17v2M17 17v2"/>
+                </svg>
+            </div>
+
+            <div>
+                <h1 class="text-2xl font-black tracking-tight text-white">Otoban Sürüşü</h1>
+                <p class="text-xs sm:text-sm text-slate-300 mt-1">Trafiği solla, drift at, yakın geçiş kombosu yap!</p>
+            </div>
+
+            <div class="w-full grid grid-cols-2 gap-2 text-xs text-left bg-slate-900/60 rounded-2xl p-3 border border-white/5">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="text-slate-300"><b>Gaz:</b> Sağ alt / W</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+                    <span class="text-slate-300"><b>Fren:</b> Sağ alt / S</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                    <span class="text-slate-300"><b>Yön:</b> Sol alt / A-D</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span class="text-slate-300"><b>Drift:</b> El Freni / Space</span>
+                </div>
+            </div>
+
+            <div class="w-full flex items-center justify-between text-xs px-1">
+                <span class="text-slate-400 font-medium">En Yüksek Skor</span>
+                <span id="startHighScore" class="font-black text-amber-400 text-sm tabular-nums">0</span>
+            </div>
+
+            <button id="startBtn" class="btn-glow w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 active:scale-[0.97] transition font-extrabold text-white text-base tracking-wide">
+                Oyuna Başla
+            </button>
+        </div>
+    </div>
+
+    <!-- Duraklatıldı Ekranı -->
+    <div id="pauseOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl max-w-xs w-full p-6 text-center flex flex-col items-center gap-4">
+            <h2 class="text-2xl font-black text-white">Duraklatıldı</h2>
+            <p class="text-xs text-slate-400">Devam etmek için dokun veya <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">P</kbd> tuşuna bas.</p>
+            <div class="w-full flex flex-col gap-2.5">
+                <button id="resumeBtn" class="w-full py-3 rounded-2xl bg-sky-500 active:scale-[0.97] transition font-bold text-white">
+                    Devam Et
+                </button>
+                <button id="restartFromPauseBtn" class="w-full py-3 rounded-2xl bg-slate-800 active:scale-[0.97] transition font-semibold text-slate-200 border border-white/10">
+                    Tekrar Oyna
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Oyun Bitti Ekranı -->
+    <div id="gameOverOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center flex flex-col items-center gap-4">
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                Kaza Yaptın
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-black text-white">Oyun Bitti</h2>
+
+            <div class="w-full grid grid-cols-2 gap-3 my-1">
+                <div class="bg-slate-900/75 rounded-2xl p-3 border border-white/5">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Skor</div>
+                    <div id="finalScore" class="text-2xl font-black text-white mt-0.5 tabular-nums">0</div>
+                </div>
+                <div class="bg-slate-900/75 rounded-2xl p-3 border border-amber-500/25">
+                    <div class="text-[11px] uppercase tracking-wider text-amber-400 font-semibold">En Yüksek</div>
+                    <div id="finalHighScore" class="text-2xl font-black text-amber-300 mt-0.5 tabular-nums">0</div>
+                </div>
+            </div>
+
+            <div id="newRecordBanner" class="hidden w-full py-1.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/35 text-amber-300 text-xs font-extrabold">
+                🎉 Yeni Rekor Kırdın!
+            </div>
+
+            <button id="restartBtn" class="btn-glow w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 active:scale-[0.97] transition font-extrabold text-white text-base">
+                Tekrar Oyna
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Otoban Sürüşü - Mobil
+         * Tam ekran mobil uyumlu, multi-touch pointer destekli 2D sürüş simülasyonu.
+         */
+        (() => {
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+
+            // Arayüz Elemanları
+            const hud = document.getElementById('hud');
+            const touchControls = document.getElementById('touchControls');
+            const startOverlay = document.getElementById('startOverlay');
+            const pauseOverlay = document.getElementById('pauseOverlay');
+            const gameOverOverlay = document.getElementById('gameOverOverlay');
+
+            const scoreVal = document.getElementById('scoreVal');
+            const highScoreVal = document.getElementById('highScoreVal');
+            const startHighScore = document.getElementById('startHighScore');
+            const finalScore = document.getElementById('finalScore');
+            const finalHighScore = document.getElementById('finalHighScore');
+            const newRecordBanner = document.getElementById('newRecordBanner');
+            const speedVal = document.getElementById('speedVal');
+            const comboBadge = document.getElementById('comboBadge');
+
+            const themeToggleBtn = document.getElementById('themeToggleBtn');
+            const iconSun = document.getElementById('iconSun');
+            const iconMoon = document.getElementById('iconMoon');
+
+            // Yüksek Skor (localStorage)
+            const STORAGE_KEY = 'otoban_surusu_mobil_highscore_v1';
+            let highScore = 0;
+            try {
+                highScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0;
+            } catch (e) {
+                highScore = 0;
+            }
+
+            // Güvenli Titreşim (Haptic Feedback)
+            function triggerHaptic(pattern) {
+                try {
+                    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                        navigator.vibrate(pattern);
+                    }
+                } catch (e) {
+                    // Desteklemeyen cihazlarda sessizce geç
+                }
+            }
+
+            // Oyun Durumu
+            let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+            let isNight = true;
+            let lastTime = 0;
+
+            // Ekran ve Yol Ölçüleri
+            let viewW = window.innerWidth;
+            let viewH = window.innerHeight;
+            let roadWidth = 360;
+            let roadX = 0;
+            let laneCount = 4;
+            let laneWidth = 90;
+            let roadOffset = 0;
+            let envOffset = 0;
+
+            // Skor, Kombo ve Zamanlayıcılar
+            let score = 0;
+            let comboCount = 0;
+            let comboTimer = 0;
+            let screenShake = 0;
+            let trafficSpawnTimer = 0.8;
+
+            // Oyuncu Aracı
+            const player = {
+                x: 0,
+                y: 0,
+                w: 36,
+                h: 70,
+                speed: 0,
+                maxSpeed: 860, // ~250 km/s
+                minSpeed: -160,
+                vx: 0,
+                angle: 0,
+                drifting: false
+            };
+
+            // Çoklu Dokunma (Multi-Touch) ve Klavye Girdileri
+            const activePointers = new Map(); // pointerId -> controlName
+            const touchState = { left: false, right: false, up: false, down: false, drift: false };
+            const keyState = { left: false, right: false, up: false, down: false, drift: false };
+
+            function isPressed(ctrl) {
+                return touchState[ctrl] || keyState[ctrl];
+            }
+
+            // Nesne Havuzları
+            let trafficCars = [];
+            let particles = [];
+            let skidMarks = [];
+            let floatingTexts = [];
+            let roadSideProps = [];
+
+            const carPalette = [
+                { body: '#e11d48', roof: '#be123c' },
+                { body: '#f59e0b', roof: '#d97706' },
+                { body: '#10b981', roof: '#059669' },
+                { body: '#8b5cf6', roof: '#7c3aed' },
+                { body: '#cbd5e1', roof: '#94a3b8' },
+                { body: '#06b6d4', roof: '#0891b2' },
+                { body: '#f43f5e', roof: '#e11d48' },
+                { body: '#eab308', roof: '#ca8a04' }
+            ];
+
+            /**
+             * Canvas ve yol ölçülerini ekran boyutuna göre dinamik ayarlar.
+             */
+            function resizeCanvas() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                viewW = window.innerWidth;
+                viewH = window.innerHeight;
+                canvas.width = Math.floor(viewW * dpr);
+                canvas.height = Math.floor(viewH * dpr);
+                canvas.style.width = viewW + 'px';
+                canvas.style.height = viewH + 'px';
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // Dikey telefonda 3 veya 4 şerit, masaüstünde geniş 4 şerit
+                const isPortraitPhone = viewW < 520;
+                laneCount = isPortraitPhone ? 3 : 4;
+                roadWidth = isPortraitPhone
+                    ? Math.min(viewW * 0.88, 360)
+                    : Math.min(Math.max(viewW * 0.56, 360), 480);
+                laneWidth = roadWidth / laneCount;
+                roadX = (viewW - roadWidth) / 2;
+
+                // Araba boyutu şerit genişliğine uyum sağlar
+                player.w = Math.min(38, Math.max(30, laneWidth * 0.4));
+                player.h = player.w * 1.92;
+
+                // Dokunmatik butonların üstünde ferah konum
+                player.y = viewH - (isPortraitPhone ? Math.max(185, viewH * 0.25) : Math.max(150, viewH * 0.22));
+                if (player.x === 0) {
+                    player.x = roadX + roadWidth / 2;
+                } else {
+                    player.x = Math.max(roadX + player.w / 2 + 8, Math.min(roadX + roadWidth - player.w / 2 - 8, player.x));
+                }
+
+                initRoadSideProps();
+            }
+
+            function initRoadSideProps() {
+                roadSideProps = [];
+                const spacing = 140;
+                const count = Math.ceil(viewH / spacing) + 3;
+                for (let i = 0; i < count; i++) {
+                    const y = i * spacing - spacing;
+                    roadSideProps.push({ side: 'left', y, type: 'lamp' });
+                    roadSideProps.push({ side: 'right', y, type: 'lamp' });
+                    roadSideProps.push({ side: 'left', y: y + 60, type: 'tree', offset: 48 + (i % 3) * 22, radius: 18 + (i % 3) * 4 });
+                    roadSideProps.push({ side: 'right', y: y + 40, type: 'tree', offset: 48 + ((i + 1) % 3) * 22, radius: 18 + ((i + 2) % 3) * 4 });
+                }
+            }
+
+            function updateThemeIcons() {
+                if (isNight) {
+                    iconSun.classList.remove('hidden');
+                    iconMoon.classList.add('hidden');
+                } else {
+                    iconSun.classList.add('hidden');
+                    iconMoon.classList.remove('hidden');
+                }
+            }
+
+            function clearAllInputs() {
+                activePointers.clear();
+                Object.keys(touchState).forEach((k) => { touchState[k] = false; });
+                Object.keys(keyState).forEach((k) => { keyState[k] = false; });
+                document.querySelectorAll('[data-ctrl]').forEach((el) => el.classList.remove('active'));
+            }
+
+            function resetGame() {
+                score = 0;
+                comboCount = 0;
+                comboTimer = 0;
+                screenShake = 0;
+                trafficSpawnTimer = 0.65;
+
+                player.x = roadX + roadWidth / 2;
+                player.speed = 260;
+                player.vx = 0;
+                player.angle = 0;
+                player.drifting = false;
+
+                trafficCars = [];
+                particles = [];
+                skidMarks = [];
+                floatingTexts = [];
+                clearAllInputs();
+
+                updateHUD();
+                startOverlay.classList.add('hidden');
+                pauseOverlay.classList.add('hidden');
+                gameOverOverlay.classList.add('hidden');
+                hud.classList.remove('hidden');
+                touchControls.classList.remove('hidden');
+
+                gameState = 'playing';
+                lastTime = performance.now();
+            }
+
+            function togglePause() {
+                if (gameState === 'playing') {
+                    gameState = 'paused';
+                    clearAllInputs();
+                    pauseOverlay.classList.remove('hidden');
+                } else if (gameState === 'paused') {
+                    gameState = 'playing';
+                    pauseOverlay.classList.add('hidden');
+                    lastTime = performance.now();
+                }
+            }
+
+            function triggerGameOver() {
+                gameState = 'gameover';
+                clearAllInputs();
+                triggerHaptic([120, 60, 180]);
+
+                hud.classList.add('hidden');
+                touchControls.classList.add('hidden');
+                gameOverOverlay.classList.remove('hidden');
+
+                const s = Math.floor(score);
+                finalScore.textContent = s.toLocaleString('tr-TR');
+
+                let isNewRecord = false;
+                if (s > highScore) {
+                    highScore = s;
+                    isNewRecord = true;
+                    try {
+                        localStorage.setItem(STORAGE_KEY, String(highScore));
+                    } catch (e) {}
+                }
+
+                finalHighScore.textContent = highScore.toLocaleString('tr-TR');
+                highScoreVal.textContent = highScore.toLocaleString('tr-TR');
+                startHighScore.textContent = highScore.toLocaleString('tr-TR');
+
+                if (isNewRecord && s > 0) {
+                    newRecordBanner.classList.remove('hidden');
+                } else {
+                    newRecordBanner.classList.add('hidden');
+                }
+            }
+
+            function spawnTrafficCar() {
+                const lane = Math.floor(Math.random() * laneCount);
+                const x = roadX + lane * laneWidth + laneWidth / 2;
+
+                // Aynı şeritte çok yakınspawn engelle
+                for (const c of trafficCars) {
+                    if (Math.abs(c.x - x) < laneWidth * 0.55 && c.y < 140) return;
+                }
+
+                const color = carPalette[Math.floor(Math.random() * carPalette.length)];
+                const isTruck = Math.random() < 0.16;
+                const baseW = Math.min(36, Math.max(28, laneWidth * 0.38));
+                const w = isTruck ? baseW * 1.15 : baseW;
+                const h = isTruck ? baseW * 2.85 : baseW * 1.9;
+                const speed = isTruck
+                    ? 170 + Math.random() * 80
+                    : 220 + Math.random() * 200;
+
+                trafficCars.push({
+                    x,
+                    y: -h - 40,
+                    w,
+                    h,
+                    speed,
+                    color,
+                    isTruck,
+                    nearMissAwarded: false,
+                    braking: Math.random() < 0.25
+                });
+            }
+
+            function spawnParticles(x, y, count, color, minSpd, maxSpd, size = 3, life = 0.45) {
+                for (let i = 0; i < count; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const spd = minSpd + Math.random() * (maxSpd - minSpd);
+                    particles.push({
+                        x, y,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        size: size * (0.6 + Math.random() * 0.8),
+                        color,
+                        life,
+                        maxLife: life
+                    });
+                }
+            }
+
+            function addFloatingText(x, y, text, color) {
+                floatingTexts.push({ x, y, text, color, life: 1.0, maxLife: 1.0 });
+            }
+
+            function update(dt) {
+                if (gameState !== 'playing') return;
+
+                const accel = 540;
+                const brake = 820;
+                const coastFriction = 160;
+
+                if (isPressed('up')) {
+                    player.speed += accel * dt;
+                } else if (isPressed('down')) {
+                    player.speed -= brake * dt;
+                } else {
+                    if (player.speed > 0) player.speed = Math.max(0, player.speed - coastFriction * dt);
+                    else if (player.speed < 0) player.speed = Math.min(0, player.speed + coastFriction * dt);
+                }
+
+                // El freni / Drift
+                player.drifting = isPressed('drift') && player.speed > 130;
+                if (player.drifting) {
+                    player.speed *= Math.pow(0.58, dt);
+                }
+
+                player.speed = Math.max(player.minSpeed, Math.min(player.maxSpeed, player.speed));
+
+                // Yanal direksiyon fiziği
+                const steer = (isPressed('right') ? 1 : 0) - (isPressed('left') ? 1 : 0);
+                const speedFactor = Math.min(1, Math.abs(player.speed) / 130);
+                const targetVx = steer * (player.drifting ? 410 : 310) * speedFactor;
+                const grip = player.drifting ? 5.0 : 12.0;
+
+                player.vx += (targetVx - player.vx) * Math.min(1, grip * dt);
+                player.x += player.vx * dt;
+
+                const targetAngle = (player.vx / 380) * (player.drifting ? 0.3 : 0.14);
+                player.angle += (targetAngle - player.angle) * Math.min(1, 13 * dt);
+
+                // Yol kenar bariyerleri
+                const leftBound = roadX + player.w / 2 + 8;
+                const rightBound = roadX + roadWidth - player.w / 2 - 8;
+                if (player.x < leftBound) {
+                    player.x = leftBound;
+                    player.vx = Math.abs(player.vx) * 0.25;
+                    player.speed *= 0.96;
+                    if (Math.abs(player.speed) > 150) {
+                        spawnParticles(roadX + 5, player.y, 2, '#fbbf24', 30, 120, 2.5, 0.22);
+                    }
+                } else if (player.x > rightBound) {
+                    player.x = rightBound;
+                    player.vx = -Math.abs(player.vx) * 0.25;
+                    player.speed *= 0.96;
+                    if (Math.abs(player.speed) > 150) {
+                        spawnParticles(roadX + roadWidth - 5, player.y, 2, '#fbbf24', 30, 120, 2.5, 0.22);
+                    }
+                }
+
+                // Drift lastik izleri
+                if ((player.drifting || Math.abs(player.vx) > 220) && player.speed > 130) {
+                    const rear = player.h * 0.34;
+                    const side = player.w * 0.36;
+                    const cos = Math.cos(player.angle);
+                    const sin = Math.sin(player.angle);
+                    const lx = player.x - sin * rear - cos * side;
+                    const ly = player.y + cos * rear - sin * side;
+                    const rx = player.x - sin * rear + cos * side;
+                    const ry = player.y + cos * rear + sin * side;
+                    skidMarks.push({ x: lx, y: ly, alpha: 0.45 });
+                    skidMarks.push({ x: rx, y: ry, alpha: 0.45 });
+
+                    if (player.drifting && Math.random() < 0.65) {
+                        spawnParticles(lx, ly, 1, 'rgba(226,232,240,0.55)', 10, 35, 4, 0.3);
+                        spawnParticles(rx, ry, 1, 'rgba(226,232,240,0.55)', 10, 35, 4, 0.3);
+                    }
+                }
+
+                // Yol kaydırma
+                const scroll = player.speed * dt;
+                roadOffset = (roadOffset + scroll) % 80;
+                envOffset += scroll;
+
+                for (const p of roadSideProps) {
+                    p.y += scroll;
+                    if (p.y > viewH + 120) {
+                        p.y -= (Math.ceil(viewH / 140) + 3) * 140;
+                    }
+                }
+
+                for (let i = skidMarks.length - 1; i >= 0; i--) {
+                    skidMarks[i].y += scroll;
+                    skidMarks[i].alpha -= dt * 0.3;
+                    if (skidMarks[i].y > viewH + 30 || skidMarks[i].alpha <= 0) {
+                        skidMarks.splice(i, 1);
+                    }
+                }
+
+                // Mesafe skoru
+                if (player.speed > 20) {
+                    score += (player.speed * dt) * 0.05;
+                }
+
+                // Kombo süresi
+                if (comboTimer > 0) {
+                    comboTimer -= dt;
+                    if (comboTimer <= 0) comboCount = 0;
+                }
+
+                if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 26);
+
+                // Trafik spawn
+                trafficSpawnTimer -= dt;
+                const interval = Math.max(0.5, 1.3 - (score / 7000));
+                if (trafficSpawnTimer <= 0) {
+                    spawnTrafficCar();
+                    trafficSpawnTimer = interval * (0.75 + Math.random() * 0.5);
+                }
+
+                // Trafik güncelleme, çarpışma ve Yakın Geçiş (Near-Miss)
+                for (let i = trafficCars.length - 1; i >= 0; i--) {
+                    const c = trafficCars[i];
+                    c.y += (player.speed - c.speed) * dt;
+
+                    if (c.y > viewH + 220 || c.y < -360) {
+                        trafficCars.splice(i, 1);
+                        continue;
+                    }
+
+                    const dx = Math.abs(player.x - c.x);
+                    const dy = Math.abs(player.y - c.y);
+                    const hitW = (player.w + c.w) * 0.43;
+                    const hitH = (player.h + c.h) * 0.44;
+
+                    if (dx < hitW && dy < hitH) {
+                        screenShake = 18;
+                        spawnParticles((player.x + c.x) / 2, (player.y + c.y) / 2, 24, '#fb923c', 80, 320, 4.5, 0.55);
+                        spawnParticles((player.x + c.x) / 2, (player.y + c.y) / 2, 12, '#fde047', 100, 360, 3, 0.4);
+                        triggerGameOver();
+                        return;
+                    } else if (!c.nearMissAwarded && player.speed > 260) {
+                        if (dy < (player.h + c.h) * 0.44 && dx < hitW + 36) {
+                            c.nearMissAwarded = true;
+                            comboCount++;
+                            comboTimer = 3.2;
+                            const bonus = 100 * comboCount;
+                            score += bonus;
+                            triggerHaptic(35);
+                            addFloatingText(
+                                player.x,
+                                player.y - player.h * 0.7,
+                                comboCount > 1 ? `+${bonus} YAKIN GEÇİŞ x${comboCount}` : `+${bonus} YAKIN GEÇİŞ!`,
+                                '#38bdf8'
+                            );
+                            spawnParticles(player.x, player.y, 7, '#38bdf8', 45, 130, 2.5, 0.32);
+                        }
+                    }
+                }
+
+                // Parçacıklar ve yazılar
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const pt = particles[i];
+                    pt.x += pt.vx * dt;
+                    pt.y += pt.vy * dt + scroll * 0.25;
+                    pt.life -= dt;
+                    if (pt.life <= 0) particles.splice(i, 1);
+                }
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = floatingTexts[i];
+                    ft.y -= 55 * dt;
+                    ft.life -= dt;
+                    if (ft.life <= 0) floatingTexts.splice(i, 1);
+                }
+
+                updateHUD();
+            }
+
+            function updateHUD() {
+                const s = Math.floor(score);
+                scoreVal.textContent = s.toLocaleString('tr-TR');
+                highScoreVal.textContent = Math.max(s, highScore).toLocaleString('tr-TR');
+                speedVal.textContent = Math.round(Math.abs(player.speed) * 0.29);
+
+                if (comboCount > 1 && comboTimer > 0) {
+                    comboBadge.textContent = `x${comboCount} KOMBO`;
+                    comboBadge.classList.remove('hidden');
+                } else {
+                    comboBadge.classList.add('hidden');
+                }
+            }
+
+            function drawRoundedRect(x, y, w, h, r) {
+                ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') {
+                    ctx.roundRect(x, y, w, h, r);
+                } else {
+                    ctx.rect(x, y, w, h);
+                }
+            }
+
+            function drawCar(x, y, w, h, angle, bodyColor, roofColor, isPlayer, isTruck = false, isBraking = false) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(angle);
+
+                // Gölge
+                ctx.fillStyle = 'rgba(0,0,0,0.42)';
+                drawRoundedRect(-w / 2 + 3, -h / 2 + 5, w, h, isTruck ? 5 : 8);
+                ctx.fill();
+
+                // Tekerlekler
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-w / 2 - 2, -h / 2 + 9, 5, 13);
+                ctx.fillRect(w / 2 - 3, -h / 2 + 9, 5, 13);
+                ctx.fillRect(-w / 2 - 2, h / 2 - 22, 5, 13);
+                ctx.fillRect(w / 2 - 3, h / 2 - 22, 5, 13);
+
+                // Gövde
+                ctx.fillStyle = bodyColor;
+                drawRoundedRect(-w / 2, -h / 2, w, h, isTruck ? 5 : 8);
+                ctx.fill();
+
+                if (isTruck) {
+                    ctx.fillStyle = '#e2e8f0';
+                    drawRoundedRect(-w / 2 + 3, -h / 2 + 24, w - 6, h - 28, 3);
+                    ctx.fill();
+                    ctx.fillStyle = '#1e293b';
+                    drawRoundedRect(-w / 2 + 4, -h / 2 + 7, w - 8, 11, 3);
+                    ctx.fill();
+                } else {
+                    // Camlar
+                    ctx.fillStyle = '#0f172a';
+                    drawRoundedRect(-w / 2 + 4, -h / 2 + 13, w - 8, 13, 4);
+                    ctx.fill();
+                    drawRoundedRect(-w / 2 + 5, h / 2 - 18, w - 10, 9, 3);
+                    ctx.fill();
+
+                    // Tavan
+                    ctx.fillStyle = roofColor;
+                    drawRoundedRect(-w / 2 + 5, -h / 2 + 24, w - 10, h - 44, 4);
+                    ctx.fill();
+
+                    if (isPlayer) {
+                        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+                        ctx.fillRect(-2.5, -h / 2, 5, h);
+                    }
+                }
+
+                // Gece modunda trafik aracı far parıltısı
+                if (isNight && !isPlayer) {
+                    const fg = ctx.createLinearGradient(0, -h / 2, 0, -h / 2 - 110);
+                    fg.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
+                    fg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+                    ctx.fillStyle = fg;
+                    ctx.beginPath();
+                    ctx.moveTo(-w / 2 + 4, -h / 2);
+                    ctx.lineTo(-w / 2 - 22, -h / 2 - 110);
+                    ctx.lineTo(w / 2 + 22, -h / 2 - 110);
+                    ctx.lineTo(w / 2 - 4, -h / 2);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // Ön farlar
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(-w / 2 + 4, -h / 2 + 1, 6, 3);
+                ctx.fillRect(w / 2 - 10, -h / 2 + 1, 6, 3);
+
+                // Stop lambaları (Fren yaparken parlak kırmızı ışık hüzmesi)
+                const brakeOn = isPlayer ? isPressed('down') : isBraking;
+                ctx.fillStyle = brakeOn ? '#ff2a5f' : '#991b1b';
+                ctx.fillRect(-w / 2 + 4, h / 2 - 3, 7, 3);
+                ctx.fillRect(w / 2 - 11, h / 2 - 3, 7, 3);
+
+                if (isNight && brakeOn) {
+                    const bg = ctx.createRadialGradient(0, h / 2 + 4, 2, 0, h / 2 + 10, 28);
+                    bg.addColorStop(0, 'rgba(255, 42, 95, 0.55)');
+                    bg.addColorStop(1, 'rgba(255, 42, 95, 0)');
+                    ctx.fillStyle = bg;
+                    ctx.beginPath();
+                    ctx.arc(0, h / 2 + 8, 28, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+
+            function draw() {
+                ctx.save();
+
+                if (screenShake > 0) {
+                    ctx.translate(
+                        (Math.random() - 0.5) * screenShake,
+                        (Math.random() - 0.5) * screenShake
+                    );
+                }
+
+                // Çevre / Çimen
+                ctx.fillStyle = isNight ? '#08140f' : '#2f6037';
+                ctx.fillRect(0, 0, viewW, viewH);
+
+                ctx.fillStyle = isNight ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.06)';
+                const stripeOff = envOffset % 160;
+                for (let y = -160; y < viewH + 160; y += 160) {
+                    ctx.fillRect(0, y + stripeOff, roadX, 80);
+                    ctx.fillRect(roadX + roadWidth, y + stripeOff, viewW - (roadX + roadWidth), 80);
+                }
+
+                // Asfalt
+                ctx.fillStyle = isNight ? '#171c26' : '#374151';
+                ctx.fillRect(roadX, 0, roadWidth, viewH);
+
+                // Bordürler
+                for (let y = -80; y < viewH + 80; y += 40) {
+                    const yy = y + (roadOffset % 80);
+                    const isRed = Math.floor(y / 40) % 2 === 0;
+                    ctx.fillStyle = isRed ? (isNight ? '#991b1b' : '#ef4444') : (isNight ? '#94a3b8' : '#f8fafc');
+                    ctx.fillRect(roadX - 6, yy, 6, 40);
+                    ctx.fillRect(roadX + roadWidth, yy, 6, 40);
+                }
+
+                // Şerit Çizgileri
+                for (let l = 1; l < laneCount; l++) {
+                    const lx = roadX + l * laneWidth;
+                    ctx.fillStyle = isNight ? 'rgba(241, 245, 249, 0.4)' : 'rgba(255, 255, 255, 0.78)';
+                    for (let y = -80; y < viewH + 80; y += 80) {
+                        ctx.fillRect(lx - 2, y + roadOffset, 4, 42);
+                    }
+                }
+
+                // Lastik izleri
+                for (const sk of skidMarks) {
+                    ctx.fillStyle = `rgba(5, 8, 12, ${sk.alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(sk.x, sk.y, 2.8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Gece modunda Oyuncu Uzun Far Işıkları
+                if (isNight) {
+                    ctx.save();
+                    ctx.translate(player.x, player.y);
+                    ctx.rotate(player.angle);
+                    const grad = ctx.createLinearGradient(0, -player.h / 2, 0, -player.h / 2 - 280);
+                    grad.addColorStop(0, 'rgba(254, 240, 138, 0.44)');
+                    grad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+                    ctx.fillStyle = grad;
+
+                    ctx.beginPath();
+                    ctx.moveTo(-player.w / 2 + 5, -player.h / 2 + 2);
+                    ctx.lineTo(-player.w / 2 - 52, -player.h / 2 - 270);
+                    ctx.lineTo(14, -player.h / 2 - 270);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.moveTo(player.w / 2 - 5, -player.h / 2 + 2);
+                    ctx.lineTo(-14, -player.h / 2 - 270);
+                    ctx.lineTo(player.w / 2 + 52, -player.h / 2 - 270);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Trafik araçları
+                for (const c of trafficCars) {
+                    drawCar(c.x, c.y, c.w, c.h, 0, c.color.body, c.color.roof, false, c.isTruck, c.braking);
+                }
+
+                // Oyuncu aracı
+                drawCar(player.x, player.y, player.w, player.h, player.angle, '#0ea5e9', '#0284c7', true, false, false);
+
+                // Yol kenarı ağaç ve lambalar
+                for (const p of roadSideProps) {
+                    if (p.type === 'lamp') {
+                        const lx = p.side === 'left' ? roadX - 15 : roadX + roadWidth + 15;
+                        ctx.fillStyle = '#334155';
+                        ctx.beginPath();
+                        ctx.arc(lx, p.y, 4.5, 0, Math.PI * 2);
+                        ctx.fill();
+                        if (isNight) {
+                            const lg = ctx.createRadialGradient(lx, p.y, 2, lx, p.y, 65);
+                            lg.addColorStop(0, 'rgba(253, 224, 71, 0.32)');
+                            lg.addColorStop(1, 'rgba(253, 224, 71, 0)');
+                            ctx.fillStyle = lg;
+                            ctx.beginPath();
+                            ctx.arc(lx, p.y, 65, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    } else if (p.type === 'tree') {
+                        const tx = p.side === 'left' ? roadX - p.offset : roadX + roadWidth + p.offset;
+                        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+                        ctx.beginPath();
+                        ctx.arc(tx + 4, p.y + 5, p.radius, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = isNight ? '#0f3923' : '#15803d';
+                        ctx.beginPath();
+                        ctx.arc(tx, p.y, p.radius, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = isNight ? '#14532d' : '#22c55e';
+                        ctx.beginPath();
+                        ctx.arc(tx - 3, p.y - 3, p.radius * 0.6, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // Parçacıklar
+                for (const pt of particles) {
+                    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                    ctx.fillStyle = pt.color;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+
+                // Uçan yazılar
+                for (const ft of floatingTexts) {
+                    ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+                    ctx.font = '800 13px Inter';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+                    ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+                    ctx.fillStyle = ft.color;
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                }
+                ctx.globalAlpha = 1;
+
+                ctx.restore();
+            }
+
+            function loop(now) {
+                const dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+                update(dt);
+                draw();
+                requestAnimationFrame(loop);
+            }
+
+            // Çoklu Dokunma (Multi-Touch) Pointer Yönetimi
+            function syncTouchState() {
+                Object.keys(touchState).forEach((k) => { touchState[k] = false; });
+                document.querySelectorAll('[data-ctrl]').forEach((el) => el.classList.remove('active'));
+
+                activePointers.forEach((ctrl) => {
+                    touchState[ctrl] = true;
+                    const el = document.querySelector(`[data-ctrl="${ctrl}"]`);
+                    if (el) el.classList.add('active');
+                });
+            }
+
+            document.querySelectorAll('[data-ctrl]').forEach((btn) => {
+                const ctrl = btn.getAttribute('data-ctrl');
+                btn.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    btn.setPointerCapture(e.pointerId);
+                    activePointers.set(e.pointerId, ctrl);
+                    syncTouchState();
+                });
+                const release = (e) => {
+                    e.preventDefault();
+                    activePointers.delete(e.pointerId);
+                    syncTouchState();
+                };
+                btn.addEventListener('pointerup', release);
+                btn.addEventListener('pointercancel', release);
+                btn.addEventListener('lostpointercapture', release);
+            });
+
+            // Masaüstü Klavye Desteği
+            window.addEventListener('keydown', (e) => {
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                    e.preventDefault();
+                }
+                if (e.code === 'KeyW' || e.code === 'ArrowUp') keyState.up = true;
+                if (e.code === 'KeyS' || e.code === 'ArrowDown') keyState.down = true;
+                if (e.code === 'KeyA' || e.code === 'ArrowLeft') keyState.left = true;
+                if (e.code === 'KeyD' || e.code === 'ArrowRight') keyState.right = true;
+                if (e.code === 'Space') keyState.drift = true;
+                if (e.code === 'KeyP' || e.code === 'Escape') {
+                    if (gameState === 'playing' || gameState === 'paused') togglePause();
+                }
+            });
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'KeyW' || e.code === 'ArrowUp') keyState.up = false;
+                if (e.code === 'KeyS' || e.code === 'ArrowDown') keyState.down = false;
+                if (e.code === 'KeyA' || e.code === 'ArrowLeft') keyState.left = false;
+                if (e.code === 'KeyD' || e.code === 'ArrowRight') keyState.right = false;
+                if (e.code === 'Space') keyState.drift = false;
+            });
+
+            // Arayüz Butonları
+            document.getElementById('startBtn').addEventListener('click', resetGame);
+            document.getElementById('restartBtn').addEventListener('click', resetGame);
+            document.getElementById('restartFromPauseBtn').addEventListener('click', resetGame);
+            document.getElementById('resumeBtn').addEventListener('click', togglePause);
+            document.getElementById('pauseBtn').addEventListener('click', togglePause);
+
+            themeToggleBtn.addEventListener('click', () => {
+                isNight = !isNight;
+                updateThemeIcons();
+            });
+
+            window.addEventListener('resize', resizeCanvas);
+            window.addEventListener('blur', clearAllInputs);
+
+            window.onload = () => {
+                startHighScore.textContent = highScore.toLocaleString('tr-TR');
+                highScoreVal.textContent = highScore.toLocaleString('tr-TR');
+                updateThemeIcons();
+                resizeCanvas();
+                lastTime = performance.now();
+                requestAnimationFrame(loop);
+            };
+        })();
+    </script>
+</body>
+</html>
